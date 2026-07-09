@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Eko Sampa (MVP)
 
 WordPress plugin: **frontend-first** app for print templates (JSON layout), clients, services with dynamic fields, templates, and orders. **Stack (frozen for MVP):** PHP 8+, Tailwind CDN, Alpine.js, Interact.js, Sortable.js, REST API `eko-sampa/v1`.
@@ -89,3 +90,7 @@ Namespace **`/wp-json/eko-sampa/v1/`**. Cookie session + `X-WP-Nonce` (`wp_rest`
 Documented in **`docs/architecture.md`** (appendix *MVP congelado*): separate AJAX classes, dedicated `class-layer.php`, thumbnail service, `wp_eko_sampa_layers` usage (table exists; layout lives in `templates.json_data`), product automation beyond optional `product_id` field, full WC order sync, compiled Tailwind build pipeline described in older README drafts.
 
 For questions or contributions, keep changes aligned with the frozen architecture above.
+=======
+# eko-sampa
+Sistema modular de templates de impressão para WordPress e WooCommerce.
+>>>>>>> b86e0dce4049f302503a9e3ae675c71dd2a628a1
