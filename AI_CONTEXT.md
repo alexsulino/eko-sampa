@@ -1,0 +1,291 @@
+# AI_CONTEXT.md — Eko Sampa
+
+Este documento consolida a memoria arquitetural permanente do projeto **Eko Sampa** com base no estado atual comprovado em codigo e documentacao oficial.
+
+## 1) Escopo e fonte de verdade
+
+- Este arquivo descreve **somente** o estado atual comprovado.
+- Fontes usadas para consolidacao:
+  - `README.md`
+  - `MANUAL.md`
+  - `INSTALL.md`
+  - `CHECKLIST-MVP.md`
+  - `CHANGELOG.md`
+  - `docs/README.md` e arvore `docs/**`
+  - codigo-fonte em `eko-sampa.php`, `includes/**`, `views/**`, `templates/**`, `assets/**`, `bin/**`
+- Regra de precedencia para manutencao:
+  - Em caso de conflito, o **codigo-fonte** e a implementacao vigente prevalecem para comportamento real.
+  - Divergencias devem ser registradas explicitamente neste arquivo e resolvidas antes de mudancas de comportamento.
+
+## 2) Identidade do produto (estado atual)
+
+- Plugin WordPress para operacao de producao grafica com app frontend-first.
+- Dominio principal implementado:
+  - clientes
+  - servicos e campos dinamicos
+  - templates visuais em `json_data`
+  - ordens
+  - renderizacao/preview/impressao
+- Dominio adicional implementado:
+  - experiencia publica (`/eko-sampa/`)
+  - sessao convidada e derivacao de template
+  - quick print
+  - analytics/observabilidade operacional
+  - administracao de usuarios/capacidades Eko
+  - bridge opcional com WooCommerce
+
+## 3) Arquitetura em camadas
+
+Fluxo macro consolidado:
+
+`Plugin Bootstrap`  
+-> `Core`  
+-> `Services`  
+-> `Models`  
+-> `REST`  
+-> `Frontend`  
+-> `Admin`  
+-> `Views`  
+-> `Templates`  
+-> `Assets`
+
+### 3.1 Plugin Bootstrap
+
+- Arquivo: `eko-sampa.php`
+- Responsabilidades comprovadas:
+  - define constantes (incluindo versao do plugin e DB)
+  - registra ciclo de ativacao
+  - inicializa bootstrap principal
+  - aciona carregamento das classes do plugin
+
+### 3.2 Core
+
+- `includes/class-plugin.php` (`Eko_Sampa_Plugin`)
+  - composicao/orquestracao dos modulos
+- `includes/class-database.php` (`Eko_Sampa_Database`)
+  - schema, migracoes, garantia de tabelas
+- `includes/class-assets.php` (`Eko_Sampa_Assets`)
+  - registro/enqueue de scripts e estilos
+- `includes/class-router.php` (`Eko_Sampa_Router`)
+  - rotas/paginas de administracao
+- `includes/class-frontend-router.php` (`Eko_Sampa_Frontend_Router`)
+  - rewrites e renderizacao de views frontend
+
+### 3.3 Services
+
+Servicos e orquestradores principais (estado implementado):
+
+- acesso/governanca:
+  - `Eko_Sampa_Roles` (`includes/class-roles.php`)
+  - `Eko_Sampa_Capabilities` (`includes/class-capabilities.php`)
+  - `Eko_Sampa_Admin_Redirect` (`includes/class-admin-redirect.php`)
+  - `Eko_Sampa_User_Admin` (`includes/class-user-admin.php`)
+- integracao de entrada:
+  - `Eko_Sampa_Shortcodes` (`includes/class-shortcodes.php`)
+  - `Eko_Sampa_Rest_Api` (`includes/class-rest-api.php`)
+  - `Eko_Sampa_Wc_Bridge` (`includes/class-wc-bridge.php`, opcional)
+- experiencia publica:
+  - `Eko_Sampa_Public_Experience` (`includes/class-public-experience.php`)
+  - `Eko_Sampa_Public_Experience_Service` (`includes/class-public-experience-service.php`)
+  - `Eko_Sampa_Public_Analytics` (`includes/class-public-analytics.php`)
+- render/storage/impressao:
+  - `Eko_Sampa_Template_Renderer` (`includes/class-template-renderer.php`)
+  - `Eko_Sampa_Render_Schema` (`includes/class-render-schema.php`)
+  - `Eko_Sampa_Upload_Service` (`includes/class-upload-service.php`)
+  - `Eko_Sampa_Storage_Manager` (`includes/class-storage-manager.php`)
+  - `Eko_Sampa_Storage_Audit` (`includes/class-storage-audit.php`)
+  - `Eko_Sampa_Order_Completed_Snapshot` (`includes/class-order-completed-snapshot.php`)
+  - `Eko_Sampa_Quick_Print_Job` (`includes/class-quick-print-job.php`)
+  - `Eko_Sampa_Placeholder_Tokens` (`includes/class-placeholder-tokens.php`)
+- derivacao de templates:
+  - `Eko_Sampa_Template_Derivation` (`includes/class-template-derivation.php`)
+
+### 3.4 Models
+
+- Base:
+  - `Eko_Sampa_Model_Base` (`includes/class-model-base.php`)
+- Entidades:
+  - `Eko_Sampa_Client` (`includes/class-client.php`)
+  - `Eko_Sampa_Service` (`includes/class-service.php`)
+  - `Eko_Sampa_Service_Field` (`includes/class-service-field.php`)
+  - `Eko_Sampa_Template` (`includes/class-template.php`)
+  - `Eko_Sampa_Order` (`includes/class-order.php`)
+
+### 3.5 REST
+
+- Namespace comprovado: `eko-sampa/v1`
+- Classe central: `includes/class-rest-api.php`
+- Familias de endpoint comprovadas no codigo:
+  - internals/me/health
+  - public catalog/session/telemetry
+  - clients/services/service fields/templates/orders
+  - lookups (`order-form`)
+  - gallery
+  - quick print
+  - thumbnail/placeholders
+
+## 4) Frontend, Admin, Views, Templates, Assets
+
+### 4.1 Frontend
+
+- Rotas virtuais comprovadas (exemplos):
+  - `/eko-sampa/`
+  - `/eko-sampa_dashboard/`
+  - `/eko-sampa_login/`
+  - `/eko-sampa_clients/`
+  - `/eko-sampa_services/`
+  - `/eko-sampa_templates/`
+  - `/eko-sampa_editor/`
+  - `/eko-sampa_orders/`
+  - `/eko-sampa_profile/`
+  - `/eko-sampa_print/{id}/`
+- Shortcodes comprovados:
+  - `[eko_sampa_shell view="..."]`
+  - `[eko_sampa_login]`
+
+### 4.2 Admin
+
+- Menu/telas administrativas em `views/admin-*.php`
+- Diagnosticos e painis operacionais expostos no admin router.
+- Gestao de usuarios Eko implementada em `class-user-admin.php`.
+
+### 4.3 Views e Templates
+
+- Frontend shell e paginas:
+  - `views/frontend-shell.php`
+  - `views/frontend-login.php`
+  - `views/frontend-public-home.php`
+  - `views/frontend-print.php`
+  - `views/frontend-guest-editor-wrap.php`
+  - `views/frontend-guest-session-expired.php`
+- CRUD:
+  - `views/crud/*.php`
+- Partials:
+  - `views/partials/*.php`
+  - `views/partials/public-experience/*.php`
+- Template base:
+  - `templates/frontend-blank.php`
+
+### 4.4 Assets
+
+- JS principais:
+  - `assets/js/frontend-app.js`
+  - `assets/js/editor-canvas.js`
+  - `assets/js/public-home.js`
+  - `assets/js/eko-canvas-renderer.js`
+  - `assets/js/eko-visual-render-contract.js`
+  - `assets/js/eko-thumbnail-export.js`
+  - `assets/js/eko-print-mount.js`
+  - `assets/js/admin.js`
+- CSS principais:
+  - `assets/css/frontend.css`
+  - `assets/css/admin.css`
+  - `assets/css/eko-design-system.css`
+  - `assets/css/eko-print.css`
+  - `assets/css/eko-templates-gallery.css`
+- Dependencias externas registradas por enqueue:
+  - Tailwind CDN
+  - Alpine.js
+  - Interact.js
+  - Sortable.js
+
+## 5) Fluxos criticos comprovados
+
+### 5.1 Fluxo CRUD autenticado
+
+1. Usuario autenticado acessa shell frontend.
+2. JS frontend consulta `eko-sampa/v1/*`.
+3. REST valida nonce/capability/permissao.
+4. Models persistem/consultam nas tabelas `eko_sampa_*`.
+5. Views renderizam listagens/detalhes com estados de UI.
+
+### 5.2 Fluxo do editor
+
+1. Abertura do editor com `template_id`.
+2. `editor-canvas.js` manipula layout em memoria e canvas DOM.
+3. Persistencia de `json_data` via REST (com limites de payload).
+4. Uso de galeria/upload quando necessario.
+
+### 5.3 Preview e impressao
+
+1. Ordem usa template + `dynamic_data_json`.
+2. `Template_Renderer` gera HTML.
+3. Preview e print aplicam sanitizacao (`wp_kses_post`, conforme docs e changelog).
+4. Print ocorre em pagina isolada.
+
+### 5.4 Publico/convidado e quick print
+
+1. Catalogo publico exibe templates aptos.
+2. Usuario inicia sessao derivada (quando permitido).
+3. Editor convidado trabalha com token de sessao.
+4. Quick print usa fluxo de jobs dedicado.
+
+## 6) Persistencia e integridade (estado atual)
+
+- Banco:
+  - tabelas proprias `wp_eko_sampa_*`
+  - migracoes versionadas por constante e opcao `eko_sampa_db_version`
+- Filesystem:
+  - `wp-content/uploads/eko-sampa/*`
+  - subarvores para galeria, thumbnails e snapshots
+- Integridade/diagnostico:
+  - classes dedicadas de schema, drift, repair e auditoria storage
+  - relatorios operacionais em telas admin e endpoints internos
+
+## 7) Seguranca e controle de acesso
+
+- REST com nonce WP (`wp_rest`) + validacao de capabilities.
+- Predicados de ownership por model e por endpoint.
+- Bloqueios por status operacional/quota aplicados em camadas de capacidade.
+- Integracao WooCommerce e opcional; nao e requisito para funcionamento do core.
+
+## 8) Invariantes arquiteturais (nao quebrar)
+
+- Reutilizar classes/services existentes antes de criar novas implementacoes.
+- Nao duplicar regra de negocio em camada paralela.
+- Preservar fluxo frontend-first e namespace REST atual.
+- Preservar contrato de renderizacao (editor -> renderer -> print/thumbnail) sem segunda implementacao concorrente.
+- Preservar verificacoes de permissao e ownership em REST e models.
+
+## 9) Divergencias registradas (documentacao vs codigo)
+
+### Divergencia A — posicionamento de escopo "MVP"
+
+- Evidencia em documentacao:
+  - `README.md` descreve stack/arquitetura "frozen for MVP".
+- Evidencia no codigo/changelog:
+  - `CHANGELOG.md` mostra expansao significativa apos `1.0.0` (public funnel, quick print, analytics, user admin/capabilities, hardening de sessao).
+  - classes correspondentes estao implementadas em `includes/`.
+- Consolidacao neste arquivo:
+  - o estado atual vai alem do MVP inicial e inclui os modulos adicionais comprovados no codigo.
+
+### Divergencia B — documentos legados em `docs/` vs arvore consolidada
+
+- Evidencia em documentacao:
+  - `docs/README.md` informa que arquivos legados na raiz de `docs/` funcionam como redirecionamento.
+- Risco:
+  - leitura isolada de arquivo legado pode omitir evolucoes recentes.
+- Consolidacao neste arquivo:
+  - considerar `docs/README.md` + subarvore `docs/**` como referencia tecnica principal, sempre validada no codigo.
+
+## 10) Protocolo de atualizacao deste arquivo
+
+Este arquivo deve ser atualizado sempre que houver mudancas estruturais relevantes em:
+
+- bootstrap/core/services/models/rest/frontend/admin/views/templates/assets;
+- regras de permissao/capability/ownership;
+- fluxos criticos (editor, render/print, quick print, publico/convidado);
+- estrutura de dados, migracoes ou storage;
+- contratos de integridade/diagnostico.
+
+Checklist minimo para atualizar:
+
+1. validar comportamento no codigo alterado;
+2. revisar se existe divergencia nova com docs oficiais;
+3. atualizar secoes afetadas neste `AI_CONTEXT.md`;
+4. registrar divergencias explicitamente (sem assumir comportamento).
+
+## 11) Declaracao de confiabilidade
+
+- Itens deste documento foram consolidados por leitura de documentacao oficial e inspecao do codigo-fonte atual.
+- Quando houver conflito entre textos de docs e implementacao, este arquivo deve manter a divergencia registrada ate decisao explicita do mantenedor.
