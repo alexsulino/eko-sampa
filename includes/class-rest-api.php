@@ -1677,7 +1677,12 @@ final class Eko_Sampa_Rest_Api {
     }
 
     public function route_wc_product_templates(\WP_REST_Request $request): \WP_REST_Response|\WP_Error {
-        $product_id = (int) $request['product_id'];
+        $guard = Eko_Sampa_Customizer_Service::instance()->guard_wc_templates_list_request();
+        if ($guard instanceof \WP_Error) {
+            return $guard;
+        }
+
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id((int) $request['product_id']);
         $templates  = Eko_Sampa_Customizer_Service::instance()->list_templates_for_product($product_id);
         if ($templates === [] && ! $this->wc_rest_product_exists($product_id)) {
             return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
@@ -1692,7 +1697,7 @@ final class Eko_Sampa_Rest_Api {
     }
 
     public function route_wc_product_session(\WP_REST_Request $request): \WP_REST_Response|\WP_Error {
-        $product_id = (int) $request['product_id'];
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id((int) $request['product_id']);
         $body       = $this->json_params($request);
 
         return Eko_Sampa_Customizer_Service::instance()->start_product_session(

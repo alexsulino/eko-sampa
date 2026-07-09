@@ -16,6 +16,29 @@ if (! defined('ABSPATH')) {
  */
 final class Eko_Sampa_Template_Product {
 
+    /**
+     * Storefront catalog product: variation URLs resolve to the parent variable product.
+     */
+    public static function resolve_catalog_product_id(int $product_id): int {
+        $product_id = absint($product_id);
+        if ($product_id <= 0 || ! function_exists('wc_get_product')) {
+            return 0;
+        }
+
+        $product = wc_get_product($product_id);
+        if (! $product instanceof \WC_Product) {
+            return 0;
+        }
+
+        if ($product->is_type('variation')) {
+            $parent = (int) $product->get_parent_id();
+
+            return $parent > 0 ? $parent : $product_id;
+        }
+
+        return $product_id;
+    }
+
     private function table(): string {
         global $wpdb;
 
@@ -26,7 +49,7 @@ final class Eko_Sampa_Template_Product {
      * @return array<int, array<string, mixed>>
      */
     public function get_for_product(int $product_id): array {
-        $product_id = absint($product_id);
+        $product_id = self::resolve_catalog_product_id($product_id);
         if ($product_id <= 0 || ! $this->table_exists()) {
             return [];
         }
@@ -54,7 +77,7 @@ final class Eko_Sampa_Template_Product {
      * @return array<int, array<string, mixed>>
      */
     public function get_templates_by_product(int $product_id): array {
-        $product_id = absint($product_id);
+        $product_id = self::resolve_catalog_product_id($product_id);
         if ($product_id <= 0) {
             return [];
         }
@@ -211,7 +234,7 @@ final class Eko_Sampa_Template_Product {
     }
 
     public function is_template_linked_to_product(int $product_id, int $template_id): bool {
-        $product_id  = absint($product_id);
+        $product_id  = self::resolve_catalog_product_id($product_id);
         $template_id = absint($template_id);
         if ($product_id <= 0 || $template_id <= 0) {
             return false;

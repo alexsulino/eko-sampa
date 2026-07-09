@@ -10,6 +10,7 @@
     const productId = parseInt(String(cfg.productId || '0'), 10);
     const editorBase = String(cfg.editorBaseUrl || '');
     const templates = Array.isArray(cfg.templates) ? cfg.templates : [];
+    const i18n = cfg.i18n || {};
 
     const state = {
         open: false,
@@ -18,6 +19,10 @@
         sourceTemplateId: 0,
         busy: false,
     };
+
+    function t(key, fallback) {
+        return i18n[key] != null && String(i18n[key]) !== '' ? String(i18n[key]) : fallback;
+    }
 
     function el(sel) {
         return document.querySelector(sel);
@@ -43,12 +48,39 @@
         }
         box.textContent = msg || '';
         setHidden(box, !msg);
+        if (msg) {
+            setStatus('', '');
+        }
+    }
+
+    function setStatus(mode, msg) {
+        const box = el('[data-eko-wc-status]');
+        if (!box) {
+            return;
+        }
+        box.className = 'eko-wc-personalizer__status';
+        if (mode) {
+            box.classList.add('eko-wc-personalizer__status--' + mode);
+        }
+        box.textContent = msg || '';
+        setHidden(box, !mode);
+        if (mode) {
+            showError('');
+        }
+    }
+
+    function setDoneDisabled(disabled) {
+        const done = el('[data-eko-wc-done]');
+        if (done) {
+            done.disabled = !!disabled;
+        }
     }
 
     function setBusy(busy) {
         state.busy = busy;
         const loading = el('[data-eko-wc-loading]');
         setHidden(loading, !busy);
+        setDoneDisabled(busy);
     }
 
     async function api(path, options) {
@@ -91,6 +123,43 @@
         return u.toString();
     }
 
+    function requestEditorSync(timeoutMs) {
+        const iframe = el('[data-eko-wc-iframe]');
+        const ms = timeoutMs || 15000;
+        const origin = window.location.origin;
+
+        return new Promise(function (resolve, reject) {
+            if (!iframe || !iframe.contentWindow) {
+                reject(new Error(t('syncNoIframe', 'Editor iframe not available.')));
+                return;
+            }
+
+            const timer = setTimeout(function () {
+                window.removeEventListener('message', onMsg);
+                reject(new Error(t('syncTimeout', 'Editor sync timed out. Try again.')));
+            }, ms);
+
+            function onMsg(ev) {
+                if (ev.origin !== origin) {
+                    return;
+                }
+                if (!ev.data || ev.data.type !== 'eko_sampa_sync_completed') {
+                    return;
+                }
+                clearTimeout(timer);
+                window.removeEventListener('message', onMsg);
+                if (ev.data.ok) {
+                    resolve(ev.data);
+                } else {
+                    reject(new Error(ev.data.error || t('syncFailed', 'Could not sync editor changes.')));
+                }
+            }
+
+            window.addEventListener('message', onMsg);
+            iframe.contentWindow.postMessage({ type: 'eko_sampa_request_sync' }, origin);
+        });
+    }
+
     function renderTemplates() {
         const grid = el('[data-eko-wc-templates]');
         const picker = el('[data-eko-wc-picker]');
@@ -99,7 +168,7 @@
         }
         grid.innerHTML = '';
         if (!templates.length) {
-            showError(cfg.i18n && cfg.i18n.noTemplates ? cfg.i18n.noTemplates : 'No templates available.');
+            showError(t('noTemplates', 'No templates are linked to this product.'));
             setHidden(picker, true);
             return;
         }
@@ -152,6 +221,7 @@
         const done = el('[data-eko-wc-done]');
         setHidden(picker, true);
         setHidden(done, false);
+        setStatus('', '');
         if (iframe) {
             iframe.src = buildEditorUrl(query);
             setHidden(iframe, false);
@@ -163,6 +233,7 @@
             return;
         }
         showError('');
+        setStatus('', '');
         setBusy(true);
         state.sourceTemplateId = templateId;
 
@@ -191,7 +262,7 @@
                           product_id: productId,
                       };
             if (!sid || !tok) {
-                throw new Error(cfg.i18n && cfg.i18n.badSession ? cfg.i18n.badSession : 'Invalid session response.');
+                throw new Error(t('badSession', 'Invalid session response.'));
             }
             state.sessionTemplateId = sid;
             state.sessionToken = tok;
@@ -208,8 +279,11 @@
             return;
         }
         showError('');
+        setStatus('saving', t('saving', 'Salvando personalização...'));
         setBusy(true);
+
         try {
+            await requestEditorSync(15000);
             await api('wc/products/' + productId + '/session', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -218,11 +292,12 @@
                     session_token: state.sessionToken,
                 }),
             });
-            closeModal(true);
-            window.alert(
-                cfg.i18n && cfg.i18n.saved ? cfg.i18n.saved : 'Personalização salva. Você pode continuar comprando.'
-            );
+            setStatus('success', t('saved', 'Personalização salva.'));
+            window.setTimeout(function () {
+                closeModal(true);
+            }, 1400);
         } catch (e) {
+            setStatus('error', t('saveError', 'Não foi possível salvar. Tente novamente.'));
             showError(String((e && e.message) || e));
         } finally {
             setBusy(false);
@@ -239,6 +314,7 @@
         root.setAttribute('aria-hidden', 'false');
         document.body.classList.add('eko-wc-personalizer-open');
         showError('');
+        setStatus('', '');
         setHidden(el('[data-eko-wc-iframe]'), true);
         setHidden(el('[data-eko-wc-done]'), true);
         setHidden(el('[data-eko-wc-picker]'), false);
@@ -265,6 +341,7 @@
             state.sourceTemplateId = 0;
         }
         showError('');
+        setStatus('', '');
         setBusy(false);
     }
 

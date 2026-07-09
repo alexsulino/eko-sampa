@@ -37,6 +37,7 @@ if (! defined('ABSPATH')) {
                 <span><?php echo esc_html__('Preparando editor…', 'eko-sampa'); ?></span>
             </div>
             <div class="eko-wc-personalizer__error" data-eko-wc-error hidden role="alert"></div>
+            <div class="eko-wc-personalizer__status" data-eko-wc-status hidden role="status" aria-live="polite"></div>
             <iframe
                 class="eko-wc-personalizer__iframe"
                 data-eko-wc-iframe
