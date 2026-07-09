@@ -97,7 +97,7 @@ final class Eko_Sampa_Customizer_Service {
 
         if (! ( new Eko_Sampa_Template_Product() )->is_template_linked_to_product($product_id, $source_id)) {
             return new \WP_Error(
-                'eko_sampa_template_not_linked',
+                'eko_sampa_template_unlinked',
                 __('Template is not linked to this product.', 'eko-sampa'),
                 ['status' => 403]
             );
@@ -401,6 +401,7 @@ final class Eko_Sampa_Customizer_Service {
      * @return array<string, mixed> Same shape as {@see Eko_Sampa_Template::try_create()}.
      */
     private function fork_session_from_source(int $source_id, int $wc_product_id): array {
+        $wc_product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($wc_product_id);
         $tpl = new Eko_Sampa_Template();
         $src = $tpl->get_row_by_id($source_id);
         if (! $this->can_fork_wc_source($src)) {
@@ -548,6 +549,13 @@ final class Eko_Sampa_Customizer_Service {
         $post = get_post($product_id);
 
         return $post instanceof \WP_Post && $post->post_status === 'publish';
+    }
+
+    /**
+     * Published + visible WooCommerce product (storefront catalog resolution applied).
+     */
+    public function is_storefront_product_available(int $product_id): bool {
+        return $this->wc_product_visible($product_id);
     }
 
     /**

@@ -73,6 +73,9 @@
         void (async function () {
             try {
                 const editor = await waitForEditor(12000);
+                if (editor._persistRunning) {
+                    await waitForPersistIdle(editor, 10000);
+                }
                 const hadChanges = !!editor.hasUnsavedChanges;
                 if (editor._sessionAutosaveTimer) {
                     clearTimeout(editor._sessionAutosaveTimer);

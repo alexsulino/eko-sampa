@@ -1684,7 +1684,7 @@ final class Eko_Sampa_Rest_Api {
 
         $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id((int) $request['product_id']);
         $templates  = Eko_Sampa_Customizer_Service::instance()->list_templates_for_product($product_id);
-        if ($templates === [] && ! $this->wc_rest_product_exists($product_id)) {
+        if ($templates === [] && ! Eko_Sampa_Customizer_Service::instance()->is_storefront_product_available($product_id)) {
             return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
         }
 
