@@ -155,6 +155,14 @@ final class Eko_Sampa_Frontend_Router {
             if (Eko_Sampa_Public_Experience::guest_editor_session_row_valid()) {
                 return;
             }
+            if (Eko_Sampa_Customizer_Service::embed_session_row_valid()) {
+                return;
+            }
+            if (Eko_Sampa_Customizer_Service::embed_session_stale()) {
+                $GLOBALS['eko_sampa_guest_session_expired'] = true;
+
+                return;
+            }
             if (Eko_Sampa_Public_Experience_Service::instance()->guest_editor_session_stale()) {
                 $GLOBALS['eko_sampa_guest_session_expired'] = true;
                 $tid = isset($_GET['template_id']) ? absint((int) $_GET['template_id']) : 0;
@@ -548,6 +556,14 @@ final class Eko_Sampa_Frontend_Router {
                 $guest = EKO_SAMPA_PLUGIN_DIR . 'views/frontend-guest-editor-wrap.php';
                 if (is_readable($guest)) {
                     require $guest;
+                }
+
+                return;
+            }
+            if (Eko_Sampa_Customizer_Service::embed_session_row_valid()) {
+                $wc_wrap = EKO_SAMPA_PLUGIN_DIR . 'views/woocommerce/wc-storefront-editor-wrap.php';
+                if (is_readable($wc_wrap)) {
+                    require $wc_wrap;
                 }
 
                 return;

@@ -191,6 +191,7 @@ final class Eko_Sampa_Database {
             '1.0.10' => [$this, 'migrate_to_1_0_10'],
             '1.0.11' => [$this, 'migrate_to_1_0_11'],
             '1.0.12' => [$this, 'migrate_to_1_0_12'],
+            '1.0.13' => [$this, 'migrate_to_1_0_13'],
         ];
     }
 
@@ -985,6 +986,94 @@ final class Eko_Sampa_Database {
                 "UPDATE `{$templates}` SET session_lifecycle = 'active' "
                 . "WHERE template_type = 'session' AND (session_lifecycle = '' OR session_lifecycle IS NULL)"
             );
+        }
+
+        Eko_Sampa_Model_Base::clear_table_column_map_cache();
+    }
+
+    /**
+     * WooCommerce template linkage (N:N). Legacy templates.product_id backfilled once.
+     */
+    private function migrate_to_1_0_13(string $charset_collate): void {
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+        global $wpdb;
+
+        $suffix = ' ) ENGINE=InnoDB ' . $charset_collate . ';';
+        $table  = $wpdb->prefix . 'eko_sampa_template_products';
+        $sql    = "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			template_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			product_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			priority int(10) unsigned NOT NULL DEFAULT 0,
+			is_default tinyint(1) NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			UNIQUE KEY template_product (template_id, product_id),
+			KEY product_id (product_id),
+			KEY product_default (product_id, is_default, priority)
+		{$suffix}";
+
+        dbDelta($sql);
+
+        if (! $this->table_exists($wpdb, 'eko_sampa_template_products')
+            || ! $this->table_exists($wpdb, 'eko_sampa_templates')) {
+            Eko_Sampa_Model_Base::clear_table_column_map_cache();
+
+            return;
+        }
+
+        $templates = $wpdb->prefix . 'eko_sampa_templates';
+        $links     = $wpdb->prefix . 'eko_sampa_template_products';
+        $have      = $this->table_column_set($wpdb, $templates);
+
+        if (! isset($have['product_id'])) {
+            Eko_Sampa_Model_Base::clear_table_column_map_cache();
+
+            return;
+        }
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        $rows = $wpdb->get_results(
+            "SELECT id, product_id FROM `{$templates}` WHERE product_id > 0",
+            ARRAY_A
+        );
+
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $tid = (int) ( $row['id'] ?? 0 );
+                $pid = (int) ( $row['product_id'] ?? 0 );
+                if ($tid <= 0 || $pid <= 0) {
+                    continue;
+                }
+
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+                $exists = (int) $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT COUNT(*) FROM `{$links}` WHERE template_id = %d AND product_id = %d",
+                        $tid,
+                        $pid
+                    )
+                );
+                if ($exists > 0) {
+                    continue;
+                }
+
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+                $wpdb->insert(
+                    $links,
+                    [
+                        'template_id' => $tid,
+                        'product_id'  => $pid,
+                        'priority'    => 0,
+                        'is_default'  => 1,
+                    ],
+                    ['%d', '%d', '%d', '%d']
+                );
+            }
         }
 
         Eko_Sampa_Model_Base::clear_table_column_map_cache();

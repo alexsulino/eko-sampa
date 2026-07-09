@@ -351,6 +351,26 @@ final class Eko_Sampa_Rest_Api {
 
         register_rest_route(
             self::NS,
+            '/wc/products/(?P<product_id>\d+)/templates',
+            [
+                'methods'             => \WP_REST_Server::READABLE,
+                'callback'            => [$this, 'route_wc_product_templates'],
+                'permission_callback' => '__return_true',
+            ]
+        );
+
+        register_rest_route(
+            self::NS,
+            '/wc/products/(?P<product_id>\d+)/session',
+            [
+                'methods'             => \WP_REST_Server::CREATABLE,
+                'callback'            => [$this, 'route_wc_product_session'],
+                'permission_callback' => [$this, 'require_wc_storefront_nonce'],
+            ]
+        );
+
+        register_rest_route(
+            self::NS,
             '/templates/(?P<id>\d+)/persist-to-mine',
             [
                 'methods'             => \WP_REST_Server::CREATABLE,
@@ -1654,6 +1674,52 @@ final class Eko_Sampa_Rest_Api {
             $source_id,
             is_array($body) ? $body : []
         );
+    }
+
+    public function route_wc_product_templates(\WP_REST_Request $request): \WP_REST_Response|\WP_Error {
+        $product_id = (int) $request['product_id'];
+        $templates  = Eko_Sampa_Customizer_Service::instance()->list_templates_for_product($product_id);
+        if ($templates === [] && ! $this->wc_rest_product_exists($product_id)) {
+            return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
+        }
+
+        return new \WP_REST_Response(
+            [
+                'product_id' => $product_id,
+                'templates'  => $templates,
+            ]
+        );
+    }
+
+    public function route_wc_product_session(\WP_REST_Request $request): \WP_REST_Response|\WP_Error {
+        $product_id = (int) $request['product_id'];
+        $body       = $this->json_params($request);
+
+        return Eko_Sampa_Customizer_Service::instance()->start_product_session(
+            $product_id,
+            is_array($body) ? $body : []
+        );
+    }
+
+    public function require_wc_storefront_nonce(\WP_REST_Request $request): bool {
+        unset($request);
+        $nonce = isset($_SERVER['HTTP_X_WP_NONCE'])
+            ? sanitize_text_field(wp_unslash((string) $_SERVER['HTTP_X_WP_NONCE']))
+            : '';
+        if ($nonce === '' && isset($_REQUEST['_wpnonce'])) {
+            $nonce = sanitize_text_field(wp_unslash((string) $_REQUEST['_wpnonce']));
+        }
+
+        return $nonce !== '' && wp_verify_nonce($nonce, 'wp_rest');
+    }
+
+    private function wc_rest_product_exists(int $product_id): bool {
+        if ($product_id <= 0 || ! function_exists('wc_get_product')) {
+            return false;
+        }
+        $product = wc_get_product($product_id);
+
+        return $product instanceof \WC_Product && $product->exists();
     }
 
     /**

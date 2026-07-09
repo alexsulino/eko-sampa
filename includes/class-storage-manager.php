@@ -26,6 +26,23 @@ final class Eko_Sampa_Storage_Manager {
     /** Legacy gallery segment (Portuguese) — still scanned for reads. */
     public const LEGACY_GALLERY_SUBDIR = 'eko-sampa/galeria';
 
+    /** Canonical customization session workspace (pre-checkout). */
+    public const SESSIONS_SEGMENT = 'sessions';
+
+    /** WooCommerce order snapshots (immutable after checkout). */
+    public const ORDERS_SEGMENT = 'orders';
+
+    /** Template asset tree (canonical thumbnails, future template files). */
+    public const TEMPLATES_SEGMENT = 'templates';
+
+    public const FILE_CUSTOMIZATION_JSON = 'customization.json';
+
+    public const FILE_PREVIEW_JPG = 'preview.jpg';
+
+    public const FILE_ARTWORK_PNG = 'artwork.png';
+
+    public const FILE_THUMBNAIL_JPG = 'thumbnail.jpg';
+
     private const STAGING_DIRNAME = '_staging';
 
     /**
@@ -127,6 +144,211 @@ final class Eko_Sampa_Storage_Manager {
         return trailingslashit($d['basedir'])
             . Eko_Sampa_Template_Thumbnail_Config::SUBDIR . '/'
             . sprintf(Eko_Sampa_Template_Thumbnail_Config::FILENAME_PATTERN, max(0, $template_id));
+    }
+
+    /**
+     * Canonical template asset directory: uploads/eko-sampa/templates/{template_id}/.
+     */
+    public static function template_asset_dir_abs(int $template_id): string {
+        $template_id = max(0, $template_id);
+        $root        = self::eko_root_abs();
+        if ($root === '' || $template_id <= 0) {
+            return '';
+        }
+
+        return trailingslashit($root) . self::TEMPLATES_SEGMENT . '/' . $template_id;
+    }
+
+    /**
+     * Canonical template thumbnail path (new layout).
+     */
+    public static function canonical_template_thumbnail_abs(int $template_id): string {
+        $dir = self::template_asset_dir_abs($template_id);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_THUMBNAIL_JPG;
+    }
+
+    /**
+     * Resolve first readable template thumbnail (canonical → user-scoped → legacy global).
+     *
+     * Does not move files; read-only resolution with legacy compatibility.
+     */
+    public static function resolve_readable_template_thumbnail_abs(int $template_id, int $owner_user_id = 0): string {
+        if ($template_id <= 0) {
+            return '';
+        }
+
+        $candidates = [self::canonical_template_thumbnail_abs($template_id)];
+        if ($owner_user_id > 0) {
+            $candidates[] = self::user_template_thumbnail_abs($owner_user_id, $template_id);
+        }
+        $candidates[] = self::legacy_template_thumbnail_abs($template_id);
+
+        foreach ($candidates as $path) {
+            if ($path !== '' && is_readable($path) && is_file($path)) {
+                return $path;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Public URL for a template thumbnail when a readable file exists (any supported layout).
+     */
+    public static function public_url_for_template_thumbnail(int $template_id, int $owner_user_id = 0): string {
+        $abs = self::resolve_readable_template_thumbnail_abs($template_id, $owner_user_id);
+        if ($abs === '') {
+            return '';
+        }
+        $rel = self::relative_from_abs($abs);
+        if ($rel === '') {
+            return '';
+        }
+
+        return self::public_url_for_upload_relative($rel);
+    }
+
+    /**
+     * Sanitize session token for filesystem segments (hex only).
+     */
+    public static function sanitize_session_token(string $token): string {
+        return preg_replace('/[^a-f0-9]/i', '', $token) ?? '';
+    }
+
+    /**
+     * Guest/customization session directory: uploads/eko-sampa/sessions/{token}/.
+     */
+    public static function session_dir_abs(string $session_token): string {
+        $token = self::sanitize_session_token($session_token);
+        $root  = self::eko_root_abs();
+        if ($root === '' || $token === '') {
+            return '';
+        }
+
+        return trailingslashit($root) . self::SESSIONS_SEGMENT . '/' . $token;
+    }
+
+    public static function session_customization_json_abs(string $session_token): string {
+        $dir = self::session_dir_abs($session_token);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_CUSTOMIZATION_JSON;
+    }
+
+    public static function session_preview_jpg_abs(string $session_token): string {
+        $dir = self::session_dir_abs($session_token);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_PREVIEW_JPG;
+    }
+
+    public static function session_artwork_png_abs(string $session_token): string {
+        $dir = self::session_dir_abs($session_token);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_ARTWORK_PNG;
+    }
+
+    /**
+     * WooCommerce order snapshot directory: uploads/eko-sampa/orders/{wc_order_id}/.
+     */
+    public static function wc_order_dir_abs(int $wc_order_id): string {
+        $wc_order_id = max(0, $wc_order_id);
+        $root        = self::eko_root_abs();
+        if ($root === '' || $wc_order_id <= 0) {
+            return '';
+        }
+
+        return trailingslashit($root) . self::ORDERS_SEGMENT . '/' . $wc_order_id;
+    }
+
+    public static function wc_order_customization_json_abs(int $wc_order_id): string {
+        $dir = self::wc_order_dir_abs($wc_order_id);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_CUSTOMIZATION_JSON;
+    }
+
+    public static function wc_order_preview_jpg_abs(int $wc_order_id): string {
+        $dir = self::wc_order_dir_abs($wc_order_id);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_PREVIEW_JPG;
+    }
+
+    public static function wc_order_artwork_png_abs(int $wc_order_id): string {
+        $dir = self::wc_order_dir_abs($wc_order_id);
+
+        return $dir === '' ? '' : trailingslashit($dir) . self::FILE_ARTWORK_PNG;
+    }
+
+    public static function ensure_session_dir(string $session_token): bool {
+        $dir = self::session_dir_abs($session_token);
+
+        return $dir !== '' && self::ensure_dir($dir);
+    }
+
+    public static function ensure_wc_order_dir(int $wc_order_id): bool {
+        $dir = self::wc_order_dir_abs($wc_order_id);
+
+        return $dir !== '' && self::ensure_dir($dir);
+    }
+
+    public static function ensure_template_asset_dir(int $template_id): bool {
+        $dir = self::template_asset_dir_abs($template_id);
+
+        return $dir !== '' && self::ensure_dir($dir);
+    }
+
+    /**
+     * Copy session artifacts into a WooCommerce order snapshot directory (immutable target).
+     *
+     * @return true|\WP_Error
+     */
+    public static function migrate_session_dir_to_wc_order(string $session_token, int $wc_order_id): bool|\WP_Error {
+        $from = self::session_dir_abs($session_token);
+        $to   = self::wc_order_dir_abs($wc_order_id);
+        if ($from === '' || $to === '') {
+            return new \WP_Error('eko_sampa_storage_paths', __('Invalid session or order path.', 'eko-sampa'));
+        }
+        if (! is_dir($from)) {
+            return new \WP_Error('eko_sampa_session_missing', __('Session directory not found.', 'eko-sampa'));
+        }
+        if (true !== self::safe_path_guard($from, 'read', true)) {
+            return new \WP_Error('eko_sampa_session_guard', __('Session path rejected.', 'eko-sampa'));
+        }
+        if (! self::ensure_wc_order_dir($wc_order_id)) {
+            return new \WP_Error('eko_sampa_order_mkdir', __('Could not create order snapshot directory.', 'eko-sampa'));
+        }
+
+        $files = [
+            self::FILE_CUSTOMIZATION_JSON,
+            self::FILE_PREVIEW_JPG,
+            self::FILE_ARTWORK_PNG,
+        ];
+
+        foreach ($files as $name) {
+            $src = trailingslashit($from) . $name;
+            if (! is_readable($src) || ! is_file($src)) {
+                continue;
+            }
+            $dest = trailingslashit($to) . $name;
+            $copy = self::safe_copy($src, $dest);
+            if ($copy !== true) {
+                return $copy;
+            }
+            $verify = self::verify_copy_bytes($src, $dest);
+            if ($verify !== true) {
+                return $verify;
+            }
+        }
+
+        self::audit(
+            'session_migrated_to_wc_order',
+            [
+                'session_token' => self::sanitize_session_token($session_token),
+                'wc_order_id'   => $wc_order_id,
+                'dest'          => $to,
+            ]
+        );
+
+        return true;
     }
 
     public static function legacy_gallery_dir_abs(int $user_id): string {
@@ -473,6 +695,9 @@ final class Eko_Sampa_Storage_Manager {
             'legacy_templates_dir'        => '',
             'findings'                    => [],
             'staging_dirs_found'          => 0,
+            'session_dirs_found'          => 0,
+            'wc_order_dirs_found'         => 0,
+            'canonical_template_dirs'     => 0,
         ];
         if ($d['error']) {
             return $out;
@@ -538,6 +763,15 @@ final class Eko_Sampa_Storage_Manager {
 
         $eko = self::eko_root_abs();
         if ($eko !== '' && is_dir($eko)) {
+            $sessions = glob(trailingslashit($eko) . self::SESSIONS_SEGMENT . '/*') ?: [];
+            $out['session_dirs_found'] = count(array_filter($sessions, 'is_dir'));
+
+            $wc_orders = glob(trailingslashit($eko) . self::ORDERS_SEGMENT . '/*') ?: [];
+            $out['wc_order_dirs_found'] = count(array_filter($wc_orders, 'is_dir'));
+
+            $tpl_dirs = glob(trailingslashit($eko) . self::TEMPLATES_SEGMENT . '/*') ?: [];
+            $out['canonical_template_dirs'] = count(array_filter($tpl_dirs, 'is_dir'));
+
             $users = glob(trailingslashit($eko) . 'users/user-*') ?: [];
             foreach ($users as $ud) {
                 if (! is_string($ud) || ! is_dir($ud)) {

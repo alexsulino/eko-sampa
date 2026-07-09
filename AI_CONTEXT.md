@@ -33,6 +33,7 @@ Este documento consolida a memoria arquitetural permanente do projeto **Eko Samp
   - analytics/observabilidade operacional
   - administracao de usuarios/capacidades Eko
   - bridge opcional com WooCommerce
+  - aba admin WC: vinculo N:N produto-template (`Eko_Sampa_Wc_Product_Templates`)
 
 ## 3) Arquitetura em camadas
 
@@ -84,6 +85,8 @@ Servicos e orquestradores principais (estado implementado):
   - `Eko_Sampa_Shortcodes` (`includes/class-shortcodes.php`)
   - `Eko_Sampa_Rest_Api` (`includes/class-rest-api.php`)
   - `Eko_Sampa_Wc_Bridge` (`includes/class-wc-bridge.php`, opcional)
+  - `Eko_Sampa_Wc_Product_Templates` (`includes/class-wc-product-templates.php`, opcional)
+  - `Eko_Sampa_Template_Product` (`includes/class-template-product.php`, junction N:N)
 - experiencia publica:
   - `Eko_Sampa_Public_Experience` (`includes/class-public-experience.php`)
   - `Eko_Sampa_Public_Experience_Service` (`includes/class-public-experience-service.php`)
@@ -224,13 +227,33 @@ Servicos e orquestradores principais (estado implementado):
 
 - Banco:
   - tabelas proprias `wp_eko_sampa_*`
-  - migracoes versionadas por constante e opcao `eko_sampa_db_version`
-- Filesystem:
-  - `wp-content/uploads/eko-sampa/*`
-  - subarvores para galeria, thumbnails e snapshots
+  - migracoes versionadas por constante `EKO_SAMPA_DB_VERSION` (atual: **1.0.13**) e opcao `eko_sampa_db_version`
+  - relacao N:N WooCommerce: `wp_eko_sampa_template_products` (`template_id`, `product_id`, `priority`, `is_default`, `created_at`)
+  - campo legado `eko_sampa_templates.product_id` mantido por compatibilidade (backfill para a tabela N:N na migracao 1.0.13)
+- Filesystem (`Eko_Sampa_Storage_Manager` — unica camada de paths):
+  - raiz: `uploads/eko-sampa/`
+  - galeria: `users/user-{id}/gallery/` (+ legado `galeria/user-{id}/`)
+  - thumbnail template (resolucao com fallback, sem migracao fisica):
+    - canonico: `templates/{template_id}/thumbnail.jpg`
+    - fallback: `users/user-{id}/templates/{id}.jpg`
+    - fallback legado: `eko-sampa/templates/{id}.jpg`
+  - sessao de personalizacao (pre-checkout): `sessions/{session_token}/` (`customization.json`, `preview.jpg`, `artwork.png`)
+  - snapshot pedido WooCommerce: `orders/{wc_order_id}/` (mesmos artefatos; imutavel apos checkout)
+  - Eko OS (legado, preservado): `users/user-{id}/completed-orders/order-{eko_order_id}/`
 - Integridade/diagnostico:
   - classes dedicadas de schema, drift, repair e auditoria storage
   - relatorios operacionais em telas admin e endpoints internos
+
+### 6.1 Entidades de dominio (WooCommerce — decisoes aprovadas)
+
+- **Template:** patrimonio permanente (`json_data` em DB); nunca alterado durante compra.
+- **Produto WooCommerce:** comercial apenas (preco, estoque); sem logica de personalizacao propria.
+- **Personalizacao:** instancia derivada (`Template_Derivation`); alteracoes do cliente nao mutam o master.
+- **Relacao produto-template:** N:N via `wp_eko_sampa_template_products` (nao usar `product_id` como regra definitiva).
+- **Persistencia:** sessao temporaria em `sessions/{token}/` → migracao para `orders/{wc_order_id}/` ao criar pedido WC.
+- **Eko OS:** consumidor opcional sob demanda (nao criar OS automaticamente para todo pedido WC).
+- **Admin WC (Fase 3):** aba "Eko Sampa" na edicao do produto; view com `edit_products`; save com `edit_products` + cap Eko (`manage_eko_templates` ou `manage_eko_platform` ou `manage_options`); consulta storefront futura via `Eko_Sampa_Template_Product::get_templates_by_product()`.
+- **Storefront WC (Fase 4):** botao "Personalizar" na pagina do produto → modal fullscreen → iframe do editor (`eko_wc_embed=1`) → fork de sessao independente (`template_type=session`, `parent_template_id=source`); fonte de templates: junction `template_products` (master/user com `allow_personalization=1`); REST novos: `GET /wc/products/{id}/templates`, `POST /wc/products/{id}/session` (nonce `wp_rest`); finalizacao: `Eko_Sampa_Customizer_Service::persist_session_snapshot()` → `sessions/{token}/customization.json` + referencia em `WC()->session` (sem carrinho/checkout nesta fase); logica WC fora de `Eko_Sampa_Template` e sem alterar `editor-canvas.*` nem REST `/templates`, `/gallery`, `/public`.
 
 ## 7) Seguranca e controle de acesso
 
@@ -246,6 +269,8 @@ Servicos e orquestradores principais (estado implementado):
 - Preservar fluxo frontend-first e namespace REST atual.
 - Preservar contrato de renderizacao (editor -> renderer -> print/thumbnail) sem segunda implementacao concorrente.
 - Preservar verificacoes de permissao e ownership em REST e models.
+- Toda operacao de arquivo deve passar por `Eko_Sampa_Storage_Manager` (sem arvores paralelas).
+- Excluir template nunca deve apagar snapshots de pedidos existentes (`orders/` ou `completed-orders/`).
 
 ## 9) Divergencias registradas (documentacao vs codigo)
 
