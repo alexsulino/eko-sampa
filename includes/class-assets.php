@@ -120,6 +120,10 @@ final class Eko_Sampa_Assets {
 
     public const HANDLE_EKO_TEMPLATES_GALLERY = 'eko-sampa-templates-gallery';
 
+    public const HANDLE_WC_PERSONALIZER_STYLE = 'eko-sampa-wc-personalizer';
+
+    public const HANDLE_WC_PERSONALIZER_SCRIPT = 'eko-sampa-wc-personalizer';
+
     public function register_hooks(): void {
         add_action('admin_enqueue_scripts', [$this, 'enqueue_admin']);
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend'], 20);
@@ -561,6 +565,65 @@ final class Eko_Sampa_Assets {
                 $this->plugin_asset_version($fe_css_rel)
             );
         }
+
+        $wc_css_rel = 'assets/css/wc-personalizer.css';
+        $wc_js_rel  = 'assets/js/wc-personalizer.js';
+        $wc_css     = EKO_SAMPA_PLUGIN_DIR . $wc_css_rel;
+        $wc_js      = EKO_SAMPA_PLUGIN_DIR . $wc_js_rel;
+        if (is_readable($wc_css)) {
+            wp_register_style(
+                self::HANDLE_WC_PERSONALIZER_STYLE,
+                $this->plugin_asset_url($wc_css_rel),
+                [],
+                $this->plugin_asset_version($wc_css_rel)
+            );
+        }
+        if (is_readable($wc_js)) {
+            wp_register_script(
+                self::HANDLE_WC_PERSONALIZER_SCRIPT,
+                $this->plugin_asset_url($wc_js_rel),
+                [],
+                $this->plugin_asset_version($wc_js_rel),
+                true
+            );
+        }
+    }
+
+    /**
+     * WooCommerce single product personalization modal assets.
+     */
+    public function enqueue_wc_personalizer(int $product_id): void {
+        $product_id = absint($product_id);
+        if ($product_id <= 0) {
+            return;
+        }
+
+        $this->register_assets();
+
+        if (wp_style_is(self::HANDLE_WC_PERSONALIZER_STYLE, 'registered')) {
+            wp_enqueue_style(self::HANDLE_WC_PERSONALIZER_STYLE);
+        }
+        if (! wp_script_is(self::HANDLE_WC_PERSONALIZER_SCRIPT, 'registered')) {
+            return;
+        }
+
+        wp_enqueue_script(self::HANDLE_WC_PERSONALIZER_SCRIPT);
+        wp_localize_script(
+            self::HANDLE_WC_PERSONALIZER_SCRIPT,
+            'ekoSampaWcPersonalizer',
+            [
+                'restRoot'      => esc_url_raw(rest_url('eko-sampa/v1/')),
+                'nonce'         => wp_create_nonce('wp_rest'),
+                'productId'     => $product_id,
+                'editorBaseUrl' => Eko_Sampa_Frontend_Router::get_url('editor'),
+                'templates'     => Eko_Sampa_Customizer_Service::instance()->list_templates_for_product($product_id),
+                'i18n'          => [
+                    'noTemplates' => __('No templates are linked to this product.', 'eko-sampa'),
+                    'badSession'  => __('Invalid session response.', 'eko-sampa'),
+                    'saved'       => __('Personalization saved. You can continue shopping.', 'eko-sampa'),
+                ],
+            ]
+        );
     }
 
     /**
@@ -761,7 +824,11 @@ final class Eko_Sampa_Assets {
                             'enabled' => (bool) apply_filters('eko_sampa_quick_print_enabled', true),
                         ],
                         'canOrderCreate' => current_user_can('manage_options') || current_user_can(Eko_Sampa_Roles::CAP_MANAGE_ORDERS),
-                        'guestEditor'    => ! is_user_logged_in() && Eko_Sampa_Public_Experience::guest_editor_session_row_valid(),
+                        'guestEditor'    => ! is_user_logged_in()
+                            && (
+                                Eko_Sampa_Public_Experience::guest_editor_session_row_valid()
+                                || Eko_Sampa_Customizer_Service::embed_session_row_valid()
+                            ),
                         'render'         => [
                             'schemaVersion' => Eko_Sampa_Render_Schema::VERSION,
                             'units'         => Eko_Sampa_Render_Schema::units_meta(),

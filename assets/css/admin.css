@@ -9,3 +9,13 @@
 [x-cloak] {
     display: none !important;
 }
+
+.eko-sampa-wc-product-templates .eko-sampa-wc-templates-table td {
+    vertical-align: middle;
+}
+
+.eko-sampa-wc-product-templates .description {
+    display: block;
+    margin-top: 2px;
+    color: #646970;
+}

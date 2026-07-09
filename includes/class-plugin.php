@@ -78,6 +78,8 @@ final class Eko_Sampa_Plugin {
 
         if (class_exists('WooCommerce', false)) {
             (new Eko_Sampa_Wc_Bridge())->register_hooks();
+            (new Eko_Sampa_Wc_Product_Templates())->register_hooks();
+            (new Eko_Sampa_Wc_Storefront_Personalizer())->register_hooks();
         }
 
         /**
