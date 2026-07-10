@@ -138,7 +138,8 @@
 }
 
 .eko-wc-personalizer__loading,
-.eko-wc-personalizer__error {
+.eko-wc-personalizer__error,
+.eko-wc-personalizer__status {
     position: absolute;
     inset: 0;
     display: flex;
@@ -153,6 +154,27 @@
     background: #fef2f2;
 }
 
+.eko-wc-personalizer__status {
+    z-index: 2;
+    font-size: 0.95rem;
+    font-weight: 500;
+}
+
+.eko-wc-personalizer__status--saving {
+    color: #1e40af;
+    background: rgba(239, 246, 255, 0.92);
+}
+
+.eko-wc-personalizer__status--success {
+    color: #166534;
+    background: rgba(240, 253, 244, 0.92);
+}
+
+.eko-wc-personalizer__status--error {
+    color: #b91c1c;
+    background: rgba(254, 242, 242, 0.92);
+}
+
 .eko-wc-personalizer__iframe {
     width: 100%;
     height: 100%;
@@ -163,8 +185,14 @@
 .eko-wc-personalizer__iframe[hidden],
 .eko-wc-personalizer__loading[hidden],
 .eko-wc-personalizer__error[hidden],
+.eko-wc-personalizer__status[hidden],
 .eko-wc-personalizer__picker[hidden] {
     display: none !important;
+}
+
+.eko-wc-personalizer__done:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 body.eko-wc-personalizer-open {

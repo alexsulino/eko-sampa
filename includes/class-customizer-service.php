@@ -22,6 +22,10 @@ final class Eko_Sampa_Customizer_Service {
 
     private const TRANSIENT_FORK_HOUR_PREFIX = 'eko_sampa_wc_fork_h_';
 
+    private const TRANSIENT_WC_TPL_LIST_PREFIX = 'eko_sampa_wc_tpl_list_';
+
+    private const WC_TPL_LIST_MAX_PER_MINUTE = 30;
+
     private const CUSTOMIZATION_SCHEMA_VERSION = 1;
 
     private static ?self $instance = null;
@@ -38,7 +42,7 @@ final class Eko_Sampa_Customizer_Service {
      * @return array<int, array<string, mixed>>
      */
     public function list_templates_for_product(int $product_id): array {
-        $product_id = absint($product_id);
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         if (! $this->wc_product_visible($product_id)) {
             return [];
         }
@@ -77,7 +81,7 @@ final class Eko_Sampa_Customizer_Service {
      * @return \WP_REST_Response|\WP_Error
      */
     public function start_product_session(int $product_id, array $body = []) {
-        $product_id = absint($product_id);
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         if (! $this->wc_product_visible($product_id)) {
             return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
         }
@@ -93,7 +97,7 @@ final class Eko_Sampa_Customizer_Service {
 
         if (! ( new Eko_Sampa_Template_Product() )->is_template_linked_to_product($product_id, $source_id)) {
             return new \WP_Error(
-                'eko_sampa_template_not_linked',
+                'eko_sampa_template_unlinked',
                 __('Template is not linked to this product.', 'eko-sampa'),
                 ['status' => 403]
             );
@@ -157,14 +161,20 @@ final class Eko_Sampa_Customizer_Service {
      * @return \WP_REST_Response|\WP_Error
      */
     private function finalize_product_session(int $product_id, array $body) {
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         $session_id = isset($body['session_template_id']) ? absint((int) $body['session_template_id']) : 0;
         $token      = isset($body['session_token']) ? preg_replace('/[^a-f0-9]/i', '', (string) $body['session_token']) : '';
         if ($session_id <= 0 || $token === '') {
             return new \WP_Error(
-                'eko_sampa_invalid',
+                'eko_sampa_session_invalid',
                 __('session_template_id and session_token are required.', 'eko-sampa'),
                 ['status' => 400]
             );
+        }
+
+        $valid = $this->validate_session_for_finalize($product_id, $session_id, $token);
+        if ($valid instanceof \WP_Error) {
+            return $valid;
         }
 
         $snap = $this->persist_session_snapshot($product_id, $session_id, $token);
@@ -181,40 +191,25 @@ final class Eko_Sampa_Customizer_Service {
      * @return array<string, mixed>|\WP_Error
      */
     public function persist_session_snapshot(int $product_id, int $session_template_id, string $session_token) {
-        $product_id          = absint($product_id);
+        $product_id          = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         $session_template_id = absint($session_template_id);
         $session_token       = Eko_Sampa_Storage_Manager::sanitize_session_token($session_token);
         if ($product_id <= 0 || $session_template_id <= 0 || $session_token === '') {
-            return new \WP_Error('eko_sampa_invalid', __('Invalid session.', 'eko-sampa'), ['status' => 400]);
+            return new \WP_Error('eko_sampa_session_invalid', __('Invalid session.', 'eko-sampa'), ['status' => 400]);
         }
 
-        if (! $this->wc_product_visible($product_id)) {
-            return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
+        $valid = $this->validate_session_for_finalize($product_id, $session_template_id, $session_token);
+        if ($valid instanceof \WP_Error) {
+            return $valid;
         }
 
         $tpl = new Eko_Sampa_Template();
         $row = $tpl->get_row_by_id($session_template_id);
-        if (! Eko_Sampa_Template_Derivation::request_can_use_session_row($row, $session_token)) {
-            return new \WP_Error('eko_sampa_not_found', __('Not found.', 'eko-sampa'), ['status' => 404]);
+        if (! is_array($row)) {
+            return new \WP_Error('eko_sampa_session_invalid', __('Not found.', 'eko-sampa'), ['status' => 404]);
         }
 
-        $meta = $this->get_wc_session_meta($session_template_id);
-        if (! is_array($meta) || (int) ( $meta['wc_product_id'] ?? 0 ) !== $product_id) {
-            return new \WP_Error(
-                'eko_sampa_session_ownership',
-                __('Session does not belong to this product.', 'eko-sampa'),
-                ['status' => 403]
-            );
-        }
-
-        $source_id = (int) ( $meta['source_template_id'] ?? ( $row['parent_template_id'] ?? 0 ) );
-        if ($source_id > 0 && ! ( new Eko_Sampa_Template_Product() )->is_template_linked_to_product($product_id, $source_id)) {
-            return new \WP_Error(
-                'eko_sampa_template_not_linked',
-                __('Template is not linked to this product.', 'eko-sampa'),
-                ['status' => 403]
-            );
-        }
+        $source_id = (int) ( $row['parent_template_id'] ?? 0 );
 
         $json_data = $row['json_data'] ?? null;
         if (is_string($json_data)) {
@@ -312,7 +307,7 @@ final class Eko_Sampa_Customizer_Service {
             return 0;
         }
 
-        return absint((int) $_GET['product_id']);
+        return Eko_Sampa_Template_Product::resolve_catalog_product_id(absint((int) $_GET['product_id']));
     }
 
     public static function embed_session_row_valid(): bool {
@@ -332,13 +327,7 @@ final class Eko_Sampa_Customizer_Service {
             return false;
         }
 
-        $meta = self::instance()->get_wc_session_meta($tid);
-        if (! is_array($meta)) {
-            return false;
-        }
-
-        $pid = self::embed_query_product_id();
-        if ($pid > 0 && (int) ( $meta['wc_product_id'] ?? 0 ) !== $pid) {
+        if (! self::instance()->session_row_matches_catalog_product($row, self::embed_query_product_id())) {
             return false;
         }
 
@@ -367,6 +356,7 @@ final class Eko_Sampa_Customizer_Service {
      * @return array<string, mixed>|null
      */
     private function try_reuse_wc_session(int $product_id, int $source_id, int $session_id, string $token): ?array {
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         $tpl = new Eko_Sampa_Template();
         $row = $tpl->get_row_by_id($session_id);
         if (! Eko_Sampa_Template_Derivation::request_can_use_session_row($row, $token)) {
@@ -376,8 +366,7 @@ final class Eko_Sampa_Customizer_Service {
             return null;
         }
 
-        $meta = $this->get_wc_session_meta($session_id);
-        if (! is_array($meta) || (int) ( $meta['wc_product_id'] ?? 0 ) !== $product_id) {
+        if (! $this->session_row_matches_catalog_product($row, $product_id)) {
             return null;
         }
 
@@ -412,6 +401,7 @@ final class Eko_Sampa_Customizer_Service {
      * @return array<string, mixed> Same shape as {@see Eko_Sampa_Template::try_create()}.
      */
     private function fork_session_from_source(int $source_id, int $wc_product_id): array {
+        $wc_product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($wc_product_id);
         $tpl = new Eko_Sampa_Template();
         $src = $tpl->get_row_by_id($source_id);
         if (! $this->can_fork_wc_source($src)) {
@@ -458,7 +448,10 @@ final class Eko_Sampa_Customizer_Service {
             'categoria'                    => (string) ( $src['categoria'] ?? '' ),
             'descricao'                    => (string) ( $src['descricao'] ?? '' ),
             'client_id'                    => 0,
-            'product_id'                   => 0,
+            // WC personalization session context only.
+            // Does not represent product-template relation.
+            // Source of truth remains wp_eko_sampa_template_products.
+            'product_id'                   => $wc_product_id,
             'service_id'                   => (int) ( $src['service_id'] ?? 0 ),
             'width_mm'                     => (int) ( $src['width_mm'] ?? 0 ),
             'height_mm'                    => (int) ( $src['height_mm'] ?? 0 ),
@@ -540,6 +533,7 @@ final class Eko_Sampa_Customizer_Service {
     }
 
     private function wc_product_visible(int $product_id): bool {
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
         if ($product_id <= 0 || ! function_exists('wc_get_product')) {
             return false;
         }
@@ -548,10 +542,162 @@ final class Eko_Sampa_Customizer_Service {
             return false;
         }
 
-        return $product->exists() && $product->is_visible();
+        if (! $product->exists() || ! $product->is_visible()) {
+            return false;
+        }
+
+        $post = get_post($product_id);
+
+        return $post instanceof \WP_Post && $post->post_status === 'publish';
+    }
+
+    /**
+     * Published + visible WooCommerce product (storefront catalog resolution applied).
+     */
+    public function is_storefront_product_available(int $product_id): bool {
+        return $this->wc_product_visible($product_id);
+    }
+
+    /**
+     * Light rate limit for public GET /wc/products/{id}/templates.
+     *
+     * @return true|\WP_Error
+     */
+    public function guard_wc_templates_list_request() {
+        $key = self::TRANSIENT_WC_TPL_LIST_PREFIX . $this->request_client_key();
+        $n   = (int) get_transient($key);
+        if ($n >= self::WC_TPL_LIST_MAX_PER_MINUTE) {
+            return new \WP_Error(
+                'eko_sampa_rate_limited',
+                __('Too many requests. Try again in a moment.', 'eko-sampa'),
+                ['status' => 429]
+            );
+        }
+
+        set_transient($key, (string) ( $n + 1 ), MINUTE_IN_SECONDS);
+
+        return true;
+    }
+
+    /**
+     * @return true|\WP_Error
+     */
+    public function validate_session_for_finalize(int $product_id, int $session_template_id, string $session_token) {
+        $product_id          = Eko_Sampa_Template_Product::resolve_catalog_product_id($product_id);
+        $session_template_id = absint($session_template_id);
+        $session_token       = Eko_Sampa_Storage_Manager::sanitize_session_token($session_token);
+
+        if ($product_id <= 0 || $session_template_id <= 0 || $session_token === '') {
+            return new \WP_Error(
+                'eko_sampa_session_invalid',
+                __('Invalid session.', 'eko-sampa'),
+                ['status' => 400]
+            );
+        }
+
+        if (! $this->wc_product_visible($product_id)) {
+            return new \WP_Error('eko_sampa_not_found', __('Product not found.', 'eko-sampa'), ['status' => 404]);
+        }
+
+        $tpl = new Eko_Sampa_Template();
+        $row = $tpl->get_row_by_id($session_template_id);
+        if (! is_array($row)) {
+            return new \WP_Error(
+                'eko_sampa_session_invalid',
+                __('Session not found.', 'eko-sampa'),
+                ['status' => 404]
+            );
+        }
+
+        if (! Eko_Sampa_Template_Derivation::is_session_row($row)) {
+            return new \WP_Error(
+                'eko_sampa_session_invalid',
+                __('Invalid session type.', 'eko-sampa'),
+                ['status' => 403]
+            );
+        }
+
+        if (! Eko_Sampa_Template_Derivation::session_is_usable($row)) {
+            return new \WP_Error(
+                'eko_sampa_session_expired',
+                __('This personalization session has expired.', 'eko-sampa'),
+                ['status' => 410]
+            );
+        }
+
+        if (! Eko_Sampa_Template_Derivation::session_lifecycle_allows_api($row)) {
+            return new \WP_Error(
+                'eko_sampa_session_expired',
+                __('This personalization session is no longer active.', 'eko-sampa'),
+                ['status' => 410]
+            );
+        }
+
+        if (! Eko_Sampa_Template_Derivation::session_token_matches($row, $session_token)) {
+            return new \WP_Error(
+                'eko_sampa_session_invalid',
+                __('Invalid session token.', 'eko-sampa'),
+                ['status' => 403]
+            );
+        }
+
+        if (! Eko_Sampa_Template_Derivation::session_fingerprint_matches($row)) {
+            return new \WP_Error(
+                'eko_sampa_session_invalid',
+                __('Session cannot be used from this browser.', 'eko-sampa'),
+                ['status' => 403]
+            );
+        }
+
+        if (! $this->session_row_matches_catalog_product($row, $product_id)) {
+            return new \WP_Error(
+                'eko_sampa_session_ownership',
+                __('Session does not belong to this product.', 'eko-sampa'),
+                ['status' => 403]
+            );
+        }
+
+        $source_id = (int) ( $row['parent_template_id'] ?? 0 );
+        if ($source_id <= 0 || ! ( new Eko_Sampa_Template_Product() )->is_template_linked_to_product($product_id, $source_id)) {
+            return new \WP_Error(
+                'eko_sampa_template_unlinked',
+                __('Template is no longer linked to this product.', 'eko-sampa'),
+                ['status' => 403]
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed>|null $row
+     */
+    private function session_row_matches_catalog_product(?array $row, int $catalog_product_id): bool {
+        $catalog_product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($catalog_product_id);
+        if ($catalog_product_id <= 0 || ! is_array($row)) {
+            return false;
+        }
+
+        $row_product_id = (int) ( $row['product_id'] ?? 0 );
+        if ($row_product_id > 0) {
+            return $row_product_id === $catalog_product_id;
+        }
+
+        $session_id = (int) ( $row['id'] ?? 0 );
+        if ($session_id <= 0) {
+            return false;
+        }
+
+        $meta = $this->get_wc_session_meta($session_id);
+        if (is_array($meta) && (int) ( $meta['wc_product_id'] ?? 0 ) === $catalog_product_id) {
+            return true;
+        }
+
+        return false;
     }
 
     private function remember_wc_session_meta(int $session_template_id, int $wc_product_id, int $source_template_id, string $session_token): void {
+        $wc_product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id($wc_product_id);
         $ttl = Eko_Sampa_Template_Derivation::session_ttl_hours() * HOUR_IN_SECONDS;
         set_transient(
             self::TRANSIENT_WC_SESSION_META_PREFIX . $session_template_id,

@@ -69,6 +69,6 @@ final class Eko_Sampa_Wc_Storefront_Personalizer {
             return 0;
         }
 
-        return (int) $product->get_id();
+        return Eko_Sampa_Template_Product::resolve_catalog_product_id((int) $product->get_id());
     }
 }

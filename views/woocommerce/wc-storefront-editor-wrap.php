@@ -29,3 +29,12 @@ $product_id = Eko_Sampa_Customizer_Service::embed_query_product_id();
         ?>
     </div>
 </div>
+<?php
+$bridge_rel = 'assets/js/wc-editor-sync-bridge.js';
+$bridge_abs = EKO_SAMPA_PLUGIN_DIR . $bridge_rel;
+if (is_readable($bridge_abs)) {
+    $bridge_url = EKO_SAMPA_PLUGIN_URL . $bridge_rel;
+    $ver        = defined('EKO_SAMPA_VERSION') ? EKO_SAMPA_VERSION : '1';
+    echo '<script src="' . esc_url($bridge_url) . '?ver=' . esc_attr($ver) . '"></script>';
+}
+?>

@@ -593,7 +593,7 @@ final class Eko_Sampa_Assets {
      * WooCommerce single product personalization modal assets.
      */
     public function enqueue_wc_personalizer(int $product_id): void {
-        $product_id = absint($product_id);
+        $product_id = Eko_Sampa_Template_Product::resolve_catalog_product_id(absint($product_id));
         if ($product_id <= 0) {
             return;
         }
@@ -620,7 +620,12 @@ final class Eko_Sampa_Assets {
                 'i18n'          => [
                     'noTemplates' => __('No templates are linked to this product.', 'eko-sampa'),
                     'badSession'  => __('Invalid session response.', 'eko-sampa'),
-                    'saved'       => __('Personalization saved. You can continue shopping.', 'eko-sampa'),
+                    'saving'      => __('Saving personalization…', 'eko-sampa'),
+                    'saved'       => __('Personalization saved.', 'eko-sampa'),
+                    'saveError'   => __('Could not save. Please try again.', 'eko-sampa'),
+                    'syncTimeout' => __('Editor sync timed out. Try again.', 'eko-sampa'),
+                    'syncNoIframe'=> __('Editor iframe not available.', 'eko-sampa'),
+                    'syncFailed'  => __('Could not sync editor changes.', 'eko-sampa'),
                 ],
             ]
         );
